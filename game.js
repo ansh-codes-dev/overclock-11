@@ -11,7 +11,28 @@ const state = {
     fireTimer: 0,
     shake: 0
 };
+let audioCtx = null;
 
+function playShotSound(level) {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = level >= 8 ? "sawtooth" : "square";
+
+    const baseFreq = 220 + level * 55;
+    osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.09);
+
+    gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.09);
+}
 canvas.addEventListener("mousedown", () => { mouse.down = true; });
 window.addEventListener("mouseup", () => { mouse.down = false; });
 const player = {
@@ -53,6 +74,7 @@ function fireWeapon() {
     player.vy -= Math.sin(player.angle) * recoilForce;
     state.overclock = Math.min(11.0, state.overclock + 0.42);
     state.shake = Math.min(18, level * 1.4);
+    playShotSound(level);
     for (let i = 0; i < 8 + level * 2; i++) {
         const sparkAngle = player.angle + (Math.random() - 0.5) * 1.4;
         const sparkSpeed = 120 + Math.random() * 280;
@@ -205,6 +227,11 @@ function render() {
     for (let i = 1; i <= 11; i++) {
         ctx.fillStyle = state.overclock >= i ? barColor : "rgba(255, 255, 255, 0.12)";
         ctx.fillRect(20 + (i - 1) * 24, 40, 20, 10);
+    }
+    if (state.overclock >= 10.5) {
+        ctx.fillStyle = "#ff3b30";
+        ctx.font = "bold 18px monospace";
+        ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 74);
     }
 }
 
