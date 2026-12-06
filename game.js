@@ -9,7 +9,9 @@ const trail = [];
 const state = {
     overclock: 1.0,
     fireTimer: 0,
-    shake: 0
+    shake: 0,
+    started: false,
+    bounceTimer: 0
 };
 let audioCtx = null;
 
@@ -33,7 +35,15 @@ function playShotSound(level) {
     osc.start();
     osc.stop(audioCtx.currentTime + 0.09);
 }
-canvas.addEventListener("mousedown", () => { mouse.down = true; });
+canvas.addEventListener("mousedown", () => {
+    if (!state.started) {
+        state.started = true;
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        return;
+    }
+    mouse.down = true;
+});
 window.addEventListener("mouseup", () => { mouse.down = false; });
 const player = {
     x: canvas.width / 2,
@@ -53,6 +63,24 @@ canvas.addEventListener("mousemove", (e) => {
     mouse.x = e.clientX - rect.left;
     mouse.y = e.clientY - rect.top;
 });
+function playBounceSound() {
+    if (!audioCtx || state.bounceTimer > 0) return;
+    state.bounceTimer = 0.035;
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(640, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1040, audioCtx.currentTime + 0.045);
+
+    gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.045);
+}
 function fireWeapon() {
     const level = Math.floor(state.overclock);
     const pellets = 1 + Math.floor(level / 3);
@@ -90,6 +118,8 @@ function fireWeapon() {
     }
 }
 function update(dt) {
+    if (!state.started) return;
+    state.bounceTimer = Math.max(0, state.bounceTimer - dt);
     let ax = 0;
     let ay = 0;
     if (keys["KeyW"] || keys["ArrowUp"]) ay -= 1;
@@ -134,113 +164,134 @@ function update(dt) {
         b.life -= dt;
         if (b.x < 0 || b.x > canvas.width) {
             b.vx *= -1;
+            playBounceSound();
             particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 0.2, maxLife: 0.2, color: "#38bdf8" });
         }
         if (b.y < 0 || b.y > canvas.height) {
             b.vy *= -1;
+            playBounceSound();
             particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 0.2, maxLife: 0.2, color: "#38bdf8" });
         }
         if (b.life <= 0) bullets.splice(i, 1);
     }
-}
 
-function render() {
-    ctx.fillStyle = "#0d111a";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    function render() {
+        ctx.fillStyle = "#0d111a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.save();
-    if (state.shake > 0) {
-        ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
-    }
+        ctx.save();
+        if (state.shake > 0) {
+            ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        }
 
-    // Tactical arena grid
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= canvas.width; x += 48) {
+        // Tactical arena grid
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= canvas.width; x += 48) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+            ctx.stroke();
+        }
+        for (let y = 0; y <= canvas.height; y += 48) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+            ctx.stroke();
+        }
+
+        // Player recoil motion trail
+        for (let i = 0; i < trail.length; i++) {
+            const t = trail[i];
+            const ratio = (i + 1) / trail.length;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, player.radius * ratio * 0.85, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 59, 48, ${ratio * 0.22})`;
+            ctx.fill();
+        }
+
+        // Glowing bullets
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = state.overclock >= 10 ? "#ff3b30" : "#facc15";
+        ctx.fillStyle = state.overclock >= 10 ? "#ff3b30" : "#facc15";
+        for (const b of bullets) {
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Muzzle and wall-hit sparks
+        for (const p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.shadowColor = p.color;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+
+        // Player ship with outer ring
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.angle);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(4, -4, 24, 8);
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
-    }
-    for (let y = 0; y <= canvas.height; y += 48) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-        ctx.stroke();
-    }
-
-    // Player recoil motion trail
-    for (let i = 0; i < trail.length; i++) {
-        const t = trail[i];
-        const ratio = (i + 1) / trail.length;
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, player.radius * ratio * 0.85, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 59, 48, ${ratio * 0.22})`;
-        ctx.fill();
-    }
-
-    // Glowing bullets
-    ctx.shadowBlur = 12;
-    ctx.shadowColor = state.overclock >= 10 ? "#ff3b30" : "#facc15";
-    ctx.fillStyle = state.overclock >= 10 ? "#ff3b30" : "#facc15";
-    for (const b of bullets) {
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Muzzle and wall-hit sparks
-    for (const p of particles) {
-        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        ctx.shadowColor = p.color;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-    }
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 0;
-
-    // Player ship with outer ring
-    ctx.save();
-    ctx.translate(player.x, player.y);
-    ctx.rotate(player.angle);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(4, -4, 24, 8);
-    ctx.beginPath();
-    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#ff3b30";
-    ctx.shadowBlur = 16;
-    ctx.shadowColor = "#ff3b30";
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.restore();
-
-    // Segmented 1-11 Overclock Bar HUD
-    const barColor = state.overclock >= 10 ? "#ff3b30" : state.overclock >= 6 ? "#facc15" : "#38bdf8";
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 16px monospace";
-    ctx.fillText(`OVERCLOCK // ${state.overclock.toFixed(1)} / 11.0`, 20, 30);
-
-    for (let i = 1; i <= 11; i++) {
-        ctx.fillStyle = state.overclock >= i ? barColor : "rgba(255, 255, 255, 0.12)";
-        ctx.fillRect(20 + (i - 1) * 24, 40, 20, 10);
-    }
-    if (state.overclock >= 10.5) {
+        ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
         ctx.fillStyle = "#ff3b30";
-        ctx.font = "bold 18px monospace";
-        ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 74);
-    }
-}
+        ctx.shadowBlur = 16;
+        ctx.shadowColor = "#ff3b30";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        ctx.restore();
 
-let lastTime = performance.now();
-function loop(now) {
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
-    lastTime = now;
-    update(dt);
-    render();
+        ctx.restore();
+
+        // Segmented 1-11 Overclock Bar HUD
+        const barColor = state.overclock >= 10 ? "#ff3b30" : state.overclock >= 6 ? "#facc15" : "#38bdf8";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 16px monospace";
+        ctx.fillText(`OVERCLOCK // ${state.overclock.toFixed(1)} / 11.0`, 20, 30);
+
+        for (let i = 1; i <= 11; i++) {
+            ctx.fillStyle = state.overclock >= i ? barColor : "rgba(255, 255, 255, 0.12)";
+            ctx.fillRect(20 + (i - 1) * 24, 40, 20, 10);
+        }
+        if (state.overclock >= 10.5) {
+            if (!state.started) {
+                ctx.fillStyle = "rgba(9, 11, 16, 0.78)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.textAlign = "center";
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 46px monospace";
+                ctx.fillText("OVERCLOCK // 11", canvas.width / 2, canvas.height / 2 - 40);
+
+                ctx.fillStyle = "#94a3b8";
+                ctx.font = "16px monospace";
+                ctx.fillText("WASD / ARROWS to Move  |  HOLD CLICK to Crank to 11", canvas.width / 2, canvas.height / 2 + 5);
+
+                if (Math.floor(performance.now() / 450) % 2 === 0) {
+                    ctx.fillStyle = "#ff3b30";
+                    ctx.font = "bold 22px monospace";
+                    ctx.fillText("[ CLICK TO IGNITE CORE ]", canvas.width / 2, canvas.height / 2 + 60);
+                }
+                ctx.textAlign = "left";
+            }
+            ctx.fillStyle = "#ff3b30";
+            ctx.font = "bold 18px monospace";
+            ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 74);
+        }
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+    }
     requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
