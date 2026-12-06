@@ -4,6 +4,8 @@ const ctx = canvas.getContext("2d");
 const keys = {};
 const mouse = { x: canvas.width / 2, y: canvas.height / 2, down: false };
 const bullets = [];
+const particles = [];
+const trail = [];
 const state = {
     overclock: 1.0,
     fireTimer: 0,
@@ -51,6 +53,19 @@ function fireWeapon() {
     player.vy -= Math.sin(player.angle) * recoilForce;
     state.overclock = Math.min(11.0, state.overclock + 0.42);
     state.shake = Math.min(18, level * 1.4);
+    for (let i = 0; i < 8 + level * 2; i++) {
+        const sparkAngle = player.angle + (Math.random() - 0.5) * 1.4;
+        const sparkSpeed = 120 + Math.random() * 280;
+        particles.push({
+            x: player.x + Math.cos(player.angle) * 20,
+            y: player.y + Math.sin(player.angle) * 20,
+            vx: Math.cos(sparkAngle) * sparkSpeed,
+            vy: Math.sin(sparkAngle) * sparkSpeed,
+            life: 0.25 + Math.random() * 0.2,
+            maxLife: 0.45,
+            color: level >= 10 ? "#ff3b30" : "#facc15"
+        });
+    }
 }
 function update(dt) {
     let ax = 0;
@@ -68,6 +83,18 @@ function update(dt) {
     player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x + player.vx * dt));
     player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y + player.vy * dt));
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    trail.push({ x: player.x, y: player.y, alpha: 0.45 });
+    if (trail.length > 14) trail.shift();
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.92;
+        p.vy *= 0.92;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
     state.fireTimer -= dt;
     state.shake = Math.max(0, state.shake - dt * 45);
 
@@ -83,43 +110,102 @@ function update(dt) {
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.life -= dt;
-        if (b.x < 0 || b.x > canvas.width) b.vx *= -1;
-        if (b.y < 0 || b.y > canvas.height) b.vy *= -1;
+        if (b.x < 0 || b.x > canvas.width) {
+            b.vx *= -1;
+            particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 0.2, maxLife: 0.2, color: "#38bdf8" });
+        }
+        if (b.y < 0 || b.y > canvas.height) {
+            b.vy *= -1;
+            particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 0.2, maxLife: 0.2, color: "#38bdf8" });
+        }
         if (b.life <= 0) bullets.splice(i, 1);
     }
 }
 
 function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#0d111a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.save();
     if (state.shake > 0) {
         ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
     }
 
-    ctx.fillStyle = state.overclock >= 10 ? "#ff3b30" : "#facc15";
-    for (const b of bullets) {
+    // Tactical arena grid
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvas.width; x += 48) {
         ctx.beginPath();
-        ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += 48) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+
+    // Player recoil motion trail
+    for (let i = 0; i < trail.length; i++) {
+        const t = trail[i];
+        const ratio = (i + 1) / trail.length;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, player.radius * ratio * 0.85, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 59, 48, ${ratio * 0.22})`;
         ctx.fill();
     }
 
+    // Glowing bullets
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = state.overclock >= 10 ? "#ff3b30" : "#facc15";
+    ctx.fillStyle = state.overclock >= 10 ? "#ff3b30" : "#facc15";
+    for (const b of bullets) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Muzzle and wall-hit sparks
+    for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.shadowColor = p.color;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+
+    // Player ship with outer ring
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, -4, 24, 8);
+    ctx.fillRect(4, -4, 24, 8);
     ctx.beginPath();
     ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
     ctx.fillStyle = "#ff3b30";
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = "#ff3b30";
     ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
     ctx.restore();
 
     ctx.restore();
 
+    // Segmented 1-11 Overclock Bar HUD
+    const barColor = state.overclock >= 10 ? "#ff3b30" : state.overclock >= 6 ? "#facc15" : "#38bdf8";
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 18px monospace";
-    ctx.fillText(`OVERCLOCK: ${state.overclock.toFixed(1)} / 11.0`, 20, 32);
+    ctx.font = "bold 16px monospace";
+    ctx.fillText(`OVERCLOCK // ${state.overclock.toFixed(1)} / 11.0`, 20, 30);
+
+    for (let i = 1; i <= 11; i++) {
+        ctx.fillStyle = state.overclock >= i ? barColor : "rgba(255, 255, 255, 0.12)";
+        ctx.fillRect(20 + (i - 1) * 24, 40, 20, 10);
+    }
 }
 
 let lastTime = performance.now();
