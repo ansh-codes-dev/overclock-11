@@ -34,7 +34,7 @@ function fireWeapon() {
     const level = Math.floor(state.overclock);
     const pellets = 1 + Math.floor(level / 3);
     const spread = 0.04 * level;
-    const recoilForce = 120 + level * 55;
+    const recoilForce = 150 + level * 68;
 
     for (let i = 0; i < pellets; i++) {
         const angle = player.angle + (Math.random() - 0.5) * spread;
@@ -49,7 +49,7 @@ function fireWeapon() {
 
     player.vx -= Math.cos(player.angle) * recoilForce;
     player.vy -= Math.sin(player.angle) * recoilForce;
-    state.overclock = Math.min(11.0, state.overclock + 0.35);
+    state.overclock = Math.min(11.0, state.overclock + 0.42);
     state.shake = Math.min(18, level * 1.4);
 }
 function update(dt) {
@@ -97,7 +97,7 @@ function render() {
         ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
     }
 
-    ctx.fillStyle = "#facc15";
+    ctx.fillStyle = state.overclock >= 10 ? "#ff3b30" : "#facc15";
     for (const b of bullets) {
         ctx.beginPath();
         ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
