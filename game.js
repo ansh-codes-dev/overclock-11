@@ -6,12 +6,15 @@ const mouse = { x: canvas.width / 2, y: canvas.height / 2, down: false };
 const bullets = [];
 const particles = [];
 const trail = [];
+const enemies = [];
 const state = {
     overclock: 1.0,
     fireTimer: 0,
     shake: 0,
     started: false,
-    bounceTimer: 0
+    bounceTimer: 0,
+    score: 0,
+    spawnTimer: 1.0
 };
 let audioCtx = null;
 
@@ -117,6 +120,25 @@ function fireWeapon() {
         });
     }
 }
+function spawnEnemy() {
+    const edge = Math.floor(Math.random() * 4);
+    let x, y;
+    if (edge === 0) { x = Math.random() * canvas.width; y = -20; }
+    else if (edge === 1) { x = canvas.width + 20; y = Math.random() * canvas.height; }
+    else if (edge === 2) { x = Math.random() * canvas.width; y = canvas.height + 20; }
+    else { x = -20; y = Math.random() * canvas.height; }
+
+    const level = Math.floor(state.overclock);
+    const isHeavy = level >= 6 && Math.random() < 0.3;
+    enemies.push({
+        x,
+        y,
+        radius: isHeavy ? 20 : 13,
+        hp: isHeavy ? 3 : 1,
+        speed: isHeavy ? 85 : 125 + level * 7,
+        color: isHeavy ? "#ec4899" : "#22c55e"
+    });
+}
 function update(dt) {
     if (!state.started) return;
     state.bounceTimer = Math.max(0, state.bounceTimer - dt);
@@ -177,6 +199,43 @@ function update(dt) {
         }
         if (b.life <= 0) bullets.splice(i, 1);
     }
+
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+        spawnEnemy();
+        state.spawnTimer = Math.max(0.35, 1.4 - state.overclock * 0.08);
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        const angle = Math.atan2(player.y - e.y, player.x - e.x);
+        e.x += Math.cos(angle) * e.speed * dt;
+        e.y += Math.sin(angle) * e.speed * dt;
+
+        for (let j = bullets.length - 1; j >= 0; j--) {
+            const b = bullets[j];
+            const dist = Math.hypot(b.x - e.x, b.y - e.y);
+            if (dist < e.radius + 5) {
+                bullets.splice(j, 1);
+                e.hp -= 1;
+                for (let k = 0; k < 6; k++) {
+                    particles.push({
+                        x: e.x, y: e.y,
+                        vx: (Math.random() - 0.5) * 260,
+                        vy: (Math.random() - 0.5) * 260,
+                        life: 0.25, maxLife: 0.25, color: e.color
+                    });
+                }
+                if (e.hp <= 0) {
+                    const mult = Math.floor(state.overclock);
+                    state.score += 150 * mult;
+                    state.shake = Math.min(18, state.shake + 4);
+                    enemies.splice(i, 1);
+                }
+                break;
+            }
+        }
+    }
 }
 function render() {
     ctx.fillStyle = "#0d111a";
@@ -233,6 +292,20 @@ function render() {
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
+    // Arena enemies
+    for (const e of enemies) {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+        ctx.fillStyle = e.color;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = e.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+
     // Player ship with outer ring
     ctx.save();
     ctx.translate(player.x, player.y);
@@ -267,6 +340,16 @@ function render() {
         ctx.font = "bold 18px monospace";
         ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 74);
     }
+
+    const mult = Math.floor(state.overclock);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 20px monospace";
+    ctx.fillText(`SCORE: ${state.score}`, canvas.width - 20, 30);
+    ctx.fillStyle = mult >= 10 ? "#ff3b30" : "#facc15";
+    ctx.font = "bold 16px monospace";
+    ctx.fillText(`MULTIPLIER: ${mult}x`, canvas.width - 20, 52);
+    ctx.textAlign = "left";
 
     if (!state.started) {
         ctx.fillStyle = "rgba(9, 11, 16, 0.78)";
