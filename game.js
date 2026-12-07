@@ -14,7 +14,12 @@ const state = {
     started: false,
     bounceTimer: 0,
     score: 0,
-    spawnTimer: 1.0
+    bestScore: 0,
+    spawnTimer: 1.0,
+    hp: 3,
+    maxHp: 3,
+    invulnTimer: 0,
+    gameOver: false
 };
 let audioCtx = null;
 
@@ -43,6 +48,10 @@ canvas.addEventListener("mousedown", () => {
         state.started = true;
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (audioCtx.state === "suspended") audioCtx.resume();
+        return;
+    }
+    if (state.gameOver) {
+        resetGame();
         return;
     }
     mouse.down = true;
@@ -83,6 +92,42 @@ function playBounceSound() {
     gain.connect(audioCtx.destination);
     osc.start();
     osc.stop(audioCtx.currentTime + 0.045);
+}
+
+function playExplosionSound(isPlayerHit) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sawtooth";
+    const duration = isPlayerHit ? 0.32 : 0.14;
+    osc.frequency.setValueAtTime(isPlayerHit ? 140 : 190, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(28, audioCtx.currentTime + duration);
+
+    gain.gain.setValueAtTime(isPlayerHit ? 0.22 : 0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+function resetGame() {
+    player.x = canvas.width / 2;
+    player.y = canvas.height / 2;
+    player.vx = 0;
+    player.vy = 0;
+    bullets.length = 0;
+    enemies.length = 0;
+    particles.length = 0;
+    trail.length = 0;
+    state.overclock = 1.0;
+    state.score = 0;
+    state.hp = state.maxHp;
+    state.invulnTimer = 0;
+    state.spawnTimer = 0.8;
+    state.gameOver = false;
+    mouse.down = false;
 }
 function fireWeapon() {
     const level = Math.floor(state.overclock);
@@ -141,7 +186,12 @@ function spawnEnemy() {
 }
 function update(dt) {
     if (!state.started) return;
+    if (state.gameOver) {
+        if (keys["KeyR"]) resetGame();
+        return;
+    }
     state.bounceTimer = Math.max(0, state.bounceTimer - dt);
+    state.invulnTimer = Math.max(0, state.invulnTimer - dt);
 
     let ax = 0;
     let ay = 0;
@@ -212,6 +262,29 @@ function update(dt) {
         e.x += Math.cos(angle) * e.speed * dt;
         e.y += Math.sin(angle) * e.speed * dt;
 
+        if (Math.hypot(player.x - e.x, player.y - e.y) < player.radius + e.radius) {
+            enemies.splice(i, 1);
+            if (state.invulnTimer <= 0) {
+                state.hp -= 1;
+                state.invulnTimer = 1.1;
+                state.shake = 20;
+                playExplosionSound(true);
+                for (let k = 0; k < 18; k++) {
+                    particles.push({
+                        x: player.x, y: player.y,
+                        vx: (Math.random() - 0.5) * 360,
+                        vy: (Math.random() - 0.5) * 360,
+                        life: 0.4, maxLife: 0.4, color: "#ff3b30"
+                    });
+                }
+                if (state.hp <= 0) {
+                    state.gameOver = true;
+                    state.bestScore = Math.max(state.bestScore, state.score);
+                }
+            }
+            continue;
+        }
+
         for (let j = bullets.length - 1; j >= 0; j--) {
             const b = bullets[j];
             const dist = Math.hypot(b.x - e.x, b.y - e.y);
@@ -230,6 +303,7 @@ function update(dt) {
                     const mult = Math.floor(state.overclock);
                     state.score += 150 * mult;
                     state.shake = Math.min(18, state.shake + 4);
+                    playExplosionSound(false);
                     enemies.splice(i, 1);
                 }
                 break;
@@ -335,10 +409,18 @@ function render() {
         ctx.fillStyle = state.overclock >= i ? barColor : "rgba(255, 255, 255, 0.12)";
         ctx.fillRect(20 + (i - 1) * 24, 40, 20, 10);
     }
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "bold 13px monospace";
+    ctx.fillText("HULL SHIELD:", 20, 72);
+    for (let i = 0; i < state.maxHp; i++) {
+        ctx.fillStyle = i < state.hp ? "#38bdf8" : "rgba(255, 255, 255, 0.12)";
+        ctx.fillRect(122 + i * 32, 61, 26, 12);
+    }
     if (state.overclock >= 10.5) {
         ctx.fillStyle = "#ff3b30";
         ctx.font = "bold 18px monospace";
-        ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 74);
+        ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 96);
     }
 
     const mult = Math.floor(state.overclock);
@@ -371,8 +453,32 @@ function render() {
         }
         ctx.textAlign = "left";
     }
-}
 
+    if (state.gameOver) {
+        ctx.fillStyle = "rgba(9, 11, 16, 0.84)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff3b30";
+        ctx.font = "bold 46px monospace";
+        ctx.fillText("CORE MELTDOWN", canvas.width / 2, canvas.height / 2 - 55);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 22px monospace";
+        ctx.fillText(`FINAL SCORE: ${state.score}`, canvas.width / 2, canvas.height / 2 - 5);
+
+        ctx.fillStyle = "#facc15";
+        ctx.font = "18px monospace";
+        ctx.fillText(`BEST SCORE: ${state.bestScore}`, canvas.width / 2, canvas.height / 2 + 28);
+
+        if (Math.floor(performance.now() / 450) % 2 === 0) {
+            ctx.fillStyle = "#38bdf8";
+            ctx.font = "bold 20px monospace";
+            ctx.fillText("[ PRESS R OR CLICK TO REBOOT ]", canvas.width / 2, canvas.height / 2 + 78);
+        }
+        ctx.textAlign = "left";
+    }
+}
 let lastTime = performance.now();
 function loop(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
