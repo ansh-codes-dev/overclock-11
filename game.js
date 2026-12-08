@@ -7,6 +7,7 @@ const bullets = [];
 const particles = [];
 const trail = [];
 const enemies = [];
+const pickups = [];
 const state = {
     overclock: 1.0,
     fireTimer: 0,
@@ -112,6 +113,23 @@ function playExplosionSound(isPlayerHit) {
     osc.stop(audioCtx.currentTime + duration);
 }
 
+function playPickupSound(healed) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(healed ? 440 : 520, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(healed ? 1320 : 980, audioCtx.currentTime + 0.14);
+
+    gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.14);
+}
+
 function resetGame() {
     player.x = canvas.width / 2;
     player.y = canvas.height / 2;
@@ -119,6 +137,7 @@ function resetGame() {
     player.vy = 0;
     bullets.length = 0;
     enemies.length = 0;
+    pickups.length = 0;
     particles.length = 0;
     trail.length = 0;
     state.overclock = 1.0;
@@ -174,14 +193,17 @@ function spawnEnemy() {
     else { x = -20; y = Math.random() * canvas.height; }
 
     const level = Math.floor(state.overclock);
-    const isHeavy = level >= 6 && Math.random() < 0.3;
+    const roll = Math.random();
+    const isHeavy = level >= 6 && roll < 0.25;
+    const isDasher = !isHeavy && level >= 4 && roll < 0.55;
+
     enemies.push({
         x,
         y,
-        radius: isHeavy ? 20 : 13,
+        radius: isHeavy ? 20 : isDasher ? 10 : 13,
         hp: isHeavy ? 3 : 1,
-        speed: isHeavy ? 85 : 125 + level * 7,
-        color: isHeavy ? "#ec4899" : "#22c55e"
+        speed: isHeavy ? 85 : isDasher ? 230 + level * 6 : 125 + level * 7,
+        color: isHeavy ? "#ec4899" : isDasher ? "#f59e0b" : "#22c55e"
     });
 }
 function update(dt) {
@@ -304,13 +326,42 @@ function update(dt) {
                     state.score += 150 * mult;
                     state.shake = Math.min(18, state.shake + 4);
                     playExplosionSound(false);
+                    if (Math.random() < 0.42) {
+                        pickups.push({ x: e.x, y: e.y, life: 7.0 });
+                    }
                     enemies.splice(i, 1);
                 }
                 break;
             }
         }
     }
+
+    for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+            pickups.splice(i, 1);
+            continue;
+        }
+        if (Math.hypot(player.x - p.x, player.y - p.y) < player.radius + 14) {
+            const wasMaxed = state.overclock >= 10.8 && state.hp < state.maxHp;
+            if (wasMaxed) state.hp += 1;
+            state.overclock = Math.min(11.0, state.overclock + 1.2);
+            state.score += 300 * Math.floor(state.overclock);
+            playPickupSound(wasMaxed);
+            for (let k = 0; k < 10; k++) {
+                particles.push({
+                    x: p.x, y: p.y,
+                    vx: (Math.random() - 0.5) * 240,
+                    vy: (Math.random() - 0.5) * 240,
+                    life: 0.3, maxLife: 0.3, color: wasMaxed ? "#38bdf8" : "#facc15"
+                });
+            }
+            pickups.splice(i, 1);
+        }
+    }
 }
+
 function render() {
     ctx.fillStyle = "#0d111a";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -364,6 +415,18 @@ function render() {
         ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
     }
     ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+
+    // Overclock energy cells
+    for (const p of pickups) {
+        const pulse = 7 + Math.sin(performance.now() / 110) * 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, pulse, 0, Math.PI * 2);
+        ctx.fillStyle = state.overclock >= 10.8 ? "#38bdf8" : "#facc15";
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = state.overclock >= 10.8 ? "#38bdf8" : "#facc15";
+        ctx.fill();
+    }
     ctx.shadowBlur = 0;
 
     // Arena enemies
