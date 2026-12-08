@@ -1,53 +1,41 @@
 # OVERCLOCK // 11
 
-A top-down arena shooter made in vanilla JavaScript for **The MFG Gambler's Jam** (theme: *Cranked to 11*).
+Top-down arena shooter made in vanilla HTML, CSS, and JavaScript for The MFG Gambler's Jam (theme: Cranked to 11).
 
-The whole idea is simple: the longer you hold down the trigger, the faster your gun gets, the harder your bullets bounce around the room, and the higher your score multiplier climbs—all the way up to `11x`.
-
-## How the Overclock Meter Works
-
-- **Hold Left Click** to fire and push the Overclock gauge from `1.0` toward `11.0`.
-- Higher Overclock means faster fire rate, wider spread, heavier screen shake, higher laser pitch, and a `1x` to `11x` score multiplier.
-- **Let go of the mouse** to let the core cool back down if things get too crowded.
-- Bullets bounce off the arena walls, so cranking to `11` fills the screen with ricochets.
+Hold left click to fire and push the overclock gauge from 1.0 up to 11.0. The higher it gets, the faster your fire rate, screen shake, laser pitch, and score multiplier (1x to 11x). Let go of the mouse whenever you need to cool down and get control back. Bullets also bounce off the arena walls, so hitting 11 fills the room with ricochets.
 
 ## Controls
 
-| Key / Input | Action |
-| :--- | :--- |
-| `W` `A` `S` `D` or `Arrow Keys` | Move around the arena |
-| `Mouse` | Aim |
-| `Hold Left Click` | Fire & crank Overclock to `11` |
-| `R` (or click after meltdown) | Instant restart |
+- WASD or Arrow keys to move
+- Mouse to aim
+- Hold left click to shoot and build overclock
+- R (or click after game over) to restart
 
 ## Enemies & Drops
 
-- **Green Drones:** Basic chasers that spawn from all four edges of the arena.
-- **Amber Dashers:** Fast hunter drones that start showing up once your Overclock passes `4`.
-- **Pink Heavy Tanks:** Bigger 3-HP units that spawn at Overclock `6` and above.
-- **Energy Cells:** Destroyed enemies have a chance to drop glowing cells. Grabbing one boosts your Overclock by `+1.2` and gives bonus multiplier points. If you pick one up while already cranked to `11`, it repairs **1 Hull Shield**.
+You start with 3 hull shields. Getting hit takes 1 shield, and losing all 3 ends the run.
 
-You start with **3 Hull Shields**. Take three hits and it's a Core Meltdown.
+- Green drones spawn from the edges and chase you down
+- Amber dashers are smaller and way faster, they start spawning once overclock passes 4
+- Pink heavy tanks take 3 hits and show up at overclock 6+
+- Glowing energy cells drop randomly when enemies die. Picking one up adds +1.2 overclock and bonus points. If you grab one while already at 11, it repairs 1 hull shield
 
-## Zero Assets, Zero Libraries
+## How it was built
 
-Everything in this repo is hand-written in plain HTML, CSS, and JavaScript:
-- **Graphics:** Drawn directly on an HTML5 `<canvas>` with glow effects, recoil trails, and particle bursts.
-- **Audio:** Every laser shot, wall bounce, explosion, and pickup chime is generated live using the browser's **Web Audio API**. There are no `.mp3`, `.wav`, or `.png` files anywhere in the project.
+Everything is coded from scratch with zero external assets or libraries. All the visuals are drawn directly on an HTML5 canvas, and every sound effect (lasers, wall bounces, explosions, pickups) is generated in real time with the Web Audio API.
 
-## Running It Locally
+## Run locally
 
-1. Clone the repository:
-   ```bash
-   git clone [https://github.com/ansh-codes-dev/overclock-11.git](https://github.com/ansh-codes-dev/overclock-11.git)
-   cd overclock-11
-   ```
-2. Start a quick local server (or just open `index.html` in Chrome/Firefox):
-   ```bash
-   python3 -m http.server 8000
-   ```
-3. Go to `http://localhost:8000` and click inside the arena to start.
+Clone the repo and open `index.html` in your browser, or run a local server:
 
-## Credits
+```bash
+git clone (https://github.com/ansh-codes-dev/overclock-11.git)
+cd overclock-11
+python3 -m http.server 8000
+```
 
-Made by [Ansh](https://github.com/ansh-codes-dev) for The MFG Gambler's Jam (December 2026).
+Then open `http://localhost:8000` and click the screen to start.
+
+---
+
+Made by Ansh (ansh-codes-dev) for The MFG Gambler's Jam (Dec 2026)
