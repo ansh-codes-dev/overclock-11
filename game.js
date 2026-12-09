@@ -8,6 +8,7 @@ const particles = [];
 const trail = [];
 const enemies = [];
 const pickups = [];
+const popups = [];
 const state = {
     overclock: 1.0,
     fireTimer: 0,
@@ -21,6 +22,7 @@ const state = {
     maxHp: 3,
     invulnTimer: 0,
     gameOver: false
+    coreHeat: 0
 };
 let audioCtx = null;
 
@@ -57,6 +59,7 @@ canvas.addEventListener("mousedown", () => {
     }
     mouse.down = true;
 });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 window.addEventListener("mouseup", () => { mouse.down = false; });
 const player = {
     x: canvas.width / 2,
@@ -140,12 +143,14 @@ function resetGame() {
     pickups.length = 0;
     particles.length = 0;
     trail.length = 0;
+    popups.length = 0;
     state.overclock = 1.0;
     state.score = 0;
     state.hp = state.maxHp;
     state.invulnTimer = 0;
     state.spawnTimer = 0.8;
     state.gameOver = false;
+    state.coreHeat = 0;
     mouse.down = false;
 }
 function fireWeapon() {
@@ -214,6 +219,34 @@ function update(dt) {
     }
     state.bounceTimer = Math.max(0, state.bounceTimer - dt);
     state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+
+    if (state.overclock >= 10.5 && mouse.down) {
+        state.coreHeat += dt * 22;
+        if (state.coreHeat >= 100) {
+            state.coreHeat = 0;
+            state.overclock = 1.0;
+            state.shake = 24;
+            playExplosionSound(true);
+            popups.push({ x: player.x, y: player.y - 26, text: "CORE VENT!", life: 0.9, color: "#ff3b30" });
+            for (const e of enemies) {
+                const d = Math.hypot(e.x - player.x, e.y - player.y);
+                if (d < 320 && d > 0) {
+                    e.x += ((e.x - player.x) / d) * 140;
+                    e.y += ((e.y - player.y) / d) * 140;
+                }
+            }
+            for (let k = 0; k < 24; k++) {
+                particles.push({
+                    x: player.x, y: player.y,
+                    vx: (Math.random() - 0.5) * 420,
+                    vy: (Math.random() - 0.5) * 420,
+                    life: 0.45, maxLife: 0.45, color: "#ff3b30"
+                });
+            }
+        }
+    } else {
+        state.coreHeat = Math.max(0, state.coreHeat - dt * 35);
+    }
 
     let ax = 0;
     let ay = 0;
@@ -311,8 +344,13 @@ function update(dt) {
             const b = bullets[j];
             const dist = Math.hypot(b.x - e.x, b.y - e.y);
             if (dist < e.radius + 5) {
-                bullets.splice(j, 1);
-                e.hp -= 1;
+                const isRedline = state.overclock >= 10.5;
+                if (!isRedline || b.pierced) {
+                    bullets.splice(j, 1);
+                } else {
+                    b.pierced = true;
+                }
+                e.hp -= isRedline ? 2 : 1;
                 for (let k = 0; k < 6; k++) {
                     particles.push({
                         x: e.x, y: e.y,
@@ -323,9 +361,16 @@ function update(dt) {
                 }
                 if (e.hp <= 0) {
                     const mult = Math.floor(state.overclock);
-                    state.score += 150 * mult;
+                    const pts = 150 * mult;
+                    state.score += pts;
                     state.shake = Math.min(18, state.shake + 4);
                     playExplosionSound(false);
+                    popups.push({
+                        x: e.x, y: e.y,
+                        text: `+${pts}`,
+                        life: 0.75,
+                        color: mult >= 10 ? "#ff3b30" : "#facc15"
+                    });
                     if (Math.random() < 0.42) {
                         pickups.push({ x: e.x, y: e.y, life: 7.0 });
                     }
@@ -347,8 +392,16 @@ function update(dt) {
             const wasMaxed = state.overclock >= 10.8 && state.hp < state.maxHp;
             if (wasMaxed) state.hp += 1;
             state.overclock = Math.min(11.0, state.overclock + 1.2);
-            state.score += 300 * Math.floor(state.overclock);
+            state.coreHeat = Math.max(0, state.coreHeat - 45);
+            const bonus = 300 * Math.floor(state.overclock);
+            state.score += bonus;
             playPickupSound(wasMaxed);
+            popups.push({
+                x: p.x, y: p.y - 10,
+                text: wasMaxed ? "SHIELD +1!" : `+${bonus}`,
+                life: 0.85,
+                color: wasMaxed ? "#38bdf8" : "#facc15"
+            });
             for (let k = 0; k < 10; k++) {
                 particles.push({
                     x: p.x, y: p.y,
@@ -359,6 +412,12 @@ function update(dt) {
             }
             pickups.splice(i, 1);
         }
+    }
+
+    for (let i = popups.length - 1; i >= 0; i--) {
+        popups[i].y -= 44 * dt;
+        popups[i].life -= dt;
+        if (popups[i].life <= 0) popups.splice(i, 1);
     }
 }
 
@@ -480,11 +539,24 @@ function render() {
         ctx.fillStyle = i < state.hp ? "#38bdf8" : "rgba(255, 255, 255, 0.12)";
         ctx.fillRect(122 + i * 32, 61, 26, 12);
     }
-    if (state.overclock >= 10.5) {
+    if (state.overclock >= 10.5 || state.coreHeat > 0) {
         ctx.fillStyle = "#ff3b30";
-        ctx.font = "bold 18px monospace";
-        ctx.fillText("!! REDLINE: CRANKED TO 11 !!", 20, 96);
+        ctx.font = "bold 14px monospace";
+        ctx.fillText("REDLINE PIERCE // CORE HEAT:", 20, 96);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.fillRect(20, 103, 260, 8);
+        ctx.fillStyle = state.coreHeat > 75 ? "#ff3b30" : "#f97316";
+        ctx.fillRect(20, 103, (state.coreHeat / 100) * 260, 8);
     }
+
+    ctx.textAlign = "center";
+    ctx.font = "bold 15px monospace";
+    for (const pop of popups) {
+        ctx.globalAlpha = Math.max(0, pop.life / 0.85);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
 
     const mult = Math.floor(state.overclock);
     ctx.textAlign = "right";
