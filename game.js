@@ -21,7 +21,7 @@ const state = {
     hp: 3,
     maxHp: 3,
     invulnTimer: 0,
-    gameOver: false
+    gameOver: false,
     coreHeat: 0
 };
 let audioCtx = null;
