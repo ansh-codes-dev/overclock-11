@@ -23,7 +23,10 @@ const state = {
     invulnTimer: 0,
     gameOver: false,
     coreHeat: 0,
-    muted: false
+    muted: false,
+    streak: 0,
+    comboTimer: 0,
+    pulseTimer: 0
 };
 let audioCtx = null;
 
@@ -144,6 +147,41 @@ function playPickupSound(healed) {
     osc.stop(audioCtx.currentTime + 0.14);
 }
 
+function playComboSound(streak) {
+    if (!audioCtx || state.muted) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    const baseFreq = Math.min(960, 420 + streak * 25);
+    osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.4, audioCtx.currentTime + 0.16);
+
+    gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.16);
+}
+
+function playReactorPulse() {
+    if (!audioCtx || state.muted) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(72, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(34, audioCtx.currentTime + 0.12);
+
+    gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.12);
+}
+
 function resetGame() {
     player.x = canvas.width / 2;
     player.y = canvas.height / 2;
@@ -162,6 +200,9 @@ function resetGame() {
     state.spawnTimer = 0.8;
     state.gameOver = false;
     state.coreHeat = 0;
+    state.streak = 0;
+    state.comboTimer = 0;
+    state.pulseTimer = 0;
     mouse.down = false;
 }
 function fireWeapon() {
@@ -230,6 +271,19 @@ function update(dt) {
     }
     state.bounceTimer = Math.max(0, state.bounceTimer - dt);
     state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+
+    if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) state.streak = 0;
+    }
+
+    if (state.overclock >= 6.0) {
+        state.pulseTimer -= dt;
+        if (state.pulseTimer <= 0) {
+            playReactorPulse();
+            state.pulseTimer = Math.max(0.22, 0.68 - (state.overclock - 6.0) * 0.09);
+        }
+    }
 
     if (state.overclock >= 10.5 && mouse.down) {
         state.coreHeat += dt * 22;
@@ -372,17 +426,34 @@ function update(dt) {
                     });
                 }
                 if (e.hp <= 0) {
+                    state.streak += 1;
+                    state.comboTimer = 2.4;
                     const mult = Math.floor(state.overclock);
-                    const pts = 150 * mult;
+                    const streakBonus = Math.min(state.streak, 15) * 10;
+                    const pts = (150 + streakBonus) * mult;
                     state.score += pts;
                     state.shake = Math.min(18, state.shake + 4);
                     playExplosionSound(false);
-                    popups.push({
-                        x: e.x, y: e.y,
-                        text: `+${pts}`,
-                        life: 0.75,
-                        color: mult >= 10 ? "#ff3b30" : "#facc15"
-                    });
+
+                    if (state.streak > 1 && state.streak % 5 === 0) {
+                        const surge = 500 * mult;
+                        state.score += surge;
+                        playComboSound(state.streak);
+                        popups.push({
+                            x: e.x, y: e.y - 18,
+                            text: `${state.streak}x SURGE +${surge}`,
+                            life: 0.95,
+                            color: "#38bdf8"
+                        });
+                    } else {
+                        popups.push({
+                            x: e.x, y: e.y,
+                            text: `+${pts}`,
+                            life: 0.75,
+                            color: mult >= 10 ? "#ff3b30" : "#facc15"
+                        });
+                    }
+
                     if (Math.random() < 0.42) {
                         pickups.push({ x: e.x, y: e.y, life: 7.0 });
                     }
@@ -597,8 +668,17 @@ function render() {
     ctx.fillStyle = "#94a3b8";
     ctx.font = "bold 13px monospace";
     ctx.fillText(`BEST: ${state.bestScore}  |  [M] SOUND: ${state.muted ? "OFF" : "ON"}`, canvas.width - 20, 72);
-    ctx.textAlign = "left";
 
+    if (state.streak >= 2) {
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 15px monospace";
+        ctx.fillText(`KILL STREAK: ${state.streak}x`, canvas.width - 20, 95);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+        ctx.fillRect(canvas.width - 150, 101, 130, 5);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(canvas.width - 150, 101, 130 * (state.comboTimer / 2.4), 5);
+    }
+    ctx.textAlign = "left";
     if (!state.started) {
         ctx.fillStyle = "rgba(9, 11, 16, 0.78)";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
