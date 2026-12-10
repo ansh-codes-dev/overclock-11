@@ -9,6 +9,7 @@ const trail = [];
 const enemies = [];
 const pickups = [];
 const popups = [];
+const shockwaves = [];
 const state = {
     overclock: 1.0,
     fireTimer: 0,
@@ -193,6 +194,7 @@ function resetGame() {
     particles.length = 0;
     trail.length = 0;
     popups.length = 0;
+    shockwaves.length = 0;
     state.overclock = 1.0;
     state.score = 0;
     state.hp = state.maxHp;
@@ -292,6 +294,7 @@ function update(dt) {
             state.overclock = 1.0;
             state.shake = 24;
             playExplosionSound(true);
+            shockwaves.push({ x: player.x, y: player.y, radius: 14, maxRadius: 320, life: 0.4, color: "#ff3b30" });
             popups.push({ x: player.x, y: player.y - 26, text: "CORE VENT!", life: 0.9, color: "#ff3b30" });
             for (const e of enemies) {
                 const d = Math.hypot(e.x - player.x, e.y - player.y);
@@ -435,10 +438,15 @@ function update(dt) {
                     state.shake = Math.min(18, state.shake + 4);
                     playExplosionSound(false);
 
+                    if (e.radius >= 18) {
+                        shockwaves.push({ x: e.x, y: e.y, radius: 10, maxRadius: 115, life: 0.32, color: "#ec4899" });
+                    }
+
                     if (state.streak > 1 && state.streak % 5 === 0) {
                         const surge = 500 * mult;
                         state.score += surge;
                         playComboSound(state.streak);
+                        shockwaves.push({ x: e.x, y: e.y, radius: 10, maxRadius: 145, life: 0.36, color: "#38bdf8" });
                         popups.push({
                             x: e.x, y: e.y - 18,
                             text: `${state.streak}x SURGE +${surge}`,
@@ -502,6 +510,13 @@ function update(dt) {
         popups[i].life -= dt;
         if (popups[i].life <= 0) popups.splice(i, 1);
     }
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        sw.radius += (sw.maxRadius - sw.radius) * 11 * dt;
+        if (sw.life <= 0) shockwaves.splice(i, 1);
+    }
 }
 
 function render() {
@@ -559,6 +574,17 @@ function render() {
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
+    // Expanding shockwave rings
+    for (const sw of shockwaves) {
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = Math.max(0, sw.life / 0.4);
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
     // Overclock energy cells
     for (const p of pickups) {
         const pulse = 7 + Math.sin(performance.now() / 110) * 2;
@@ -576,12 +602,17 @@ function render() {
         ctx.beginPath();
         ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
         ctx.fillStyle = e.color;
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 10;
         ctx.shadowColor = e.color;
         ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#ffffff";
-        ctx.stroke();
+
+        if (e.hp > 1) {
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius * (e.hp === 3 ? 0.62 : 0.38), 0, Math.PI * 2);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
     }
     ctx.shadowBlur = 0;
 
@@ -707,11 +738,17 @@ function render() {
         ctx.textAlign = "center";
         ctx.fillStyle = "#ff3b30";
         ctx.font = "bold 46px monospace";
-        ctx.fillText("CORE MELTDOWN", canvas.width / 2, canvas.height / 2 - 55);
+        ctx.fillText("CORE MELTDOWN", canvas.width / 2, canvas.height / 2 - 68);
+
+        if (state.score > 0 && state.score >= state.bestScore) {
+            ctx.fillStyle = "#facc15";
+            ctx.font = "bold 16px monospace";
+            ctx.fillText("★ NEW REACTOR RECORD! ★", canvas.width / 2, canvas.height / 2 - 34);
+        }
 
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 22px monospace";
-        ctx.fillText(`FINAL SCORE: ${state.score}`, canvas.width / 2, canvas.height / 2 - 5);
+        ctx.fillText(`FINAL SCORE: ${state.score}`, canvas.width / 2, canvas.height / 2 - 2);
 
         ctx.fillStyle = "#facc15";
         ctx.font = "18px monospace";
@@ -720,7 +757,7 @@ function render() {
         if (Math.floor(performance.now() / 450) % 2 === 0) {
             ctx.fillStyle = "#38bdf8";
             ctx.font = "bold 20px monospace";
-            ctx.fillText("[ PRESS R OR CLICK TO REBOOT ]", canvas.width / 2, canvas.height / 2 + 78);
+            ctx.fillText("[ PRESS R OR CLICK TO REBOOT ]", canvas.width / 2, canvas.height / 2 + 76);
         }
         ctx.textAlign = "left";
     }
