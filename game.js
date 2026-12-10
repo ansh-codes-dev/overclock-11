@@ -16,13 +16,14 @@ const state = {
     started: false,
     bounceTimer: 0,
     score: 0,
-    bestScore: 0,
+    bestScore: Number(localStorage.getItem("overclock11_best") || 0),
     spawnTimer: 1.0,
     hp: 3,
     maxHp: 3,
     invulnTimer: 0,
     gameOver: false,
-    coreHeat: 0
+    coreHeat: 0,
+    muted: false
 };
 let audioCtx = null;
 
@@ -60,6 +61,16 @@ canvas.addEventListener("mousedown", () => {
     mouse.down = true;
 });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyM") {
+        state.muted = !state.muted;
+        if (audioCtx) {
+            if (state.muted) audioCtx.suspend();
+            else audioCtx.resume();
+        }
+    }
+});
 window.addEventListener("mouseup", () => { mouse.down = false; });
 const player = {
     x: canvas.width / 2,
@@ -335,6 +346,7 @@ function update(dt) {
                 if (state.hp <= 0) {
                     state.gameOver = true;
                     state.bestScore = Math.max(state.bestScore, state.score);
+                    localStorage.setItem("overclock11_best", state.bestScore);
                 }
             }
             continue;
@@ -502,6 +514,22 @@ function render() {
     }
     ctx.shadowBlur = 0;
 
+    // Overdrive arena border pulse when cranked to 11
+    if (state.overclock >= 10.5) {
+        ctx.strokeStyle = "rgba(255, 59, 48, 0.45)";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+    }
+
+    // Diegetic Core Heat ring around player ship
+    if (state.coreHeat > 0) {
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius + 13, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (state.coreHeat / 100)));
+        ctx.strokeStyle = state.coreHeat > 75 ? "#ff3b30" : "#f97316";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+    }
+
     // Player ship with outer ring
     ctx.save();
     ctx.translate(player.x, player.y);
@@ -566,6 +594,9 @@ function render() {
     ctx.fillStyle = mult >= 10 ? "#ff3b30" : "#facc15";
     ctx.font = "bold 16px monospace";
     ctx.fillText(`MULTIPLIER: ${mult}x`, canvas.width - 20, 52);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "bold 13px monospace";
+    ctx.fillText(`BEST: ${state.bestScore}  |  [M] SOUND: ${state.muted ? "OFF" : "ON"}`, canvas.width - 20, 72);
     ctx.textAlign = "left";
 
     if (!state.started) {
