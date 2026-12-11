@@ -27,7 +27,8 @@ const state = {
     muted: false,
     streak: 0,
     comboTimer: 0,
-    pulseTimer: 0
+    pulseTimer: 0,
+    paused: false
 };
 let audioCtx = null;
 
@@ -67,6 +68,13 @@ canvas.addEventListener("mousedown", () => {
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+        e.preventDefault();
+    }
+    if (e.code === "KeyP" && state.started && !state.gameOver) {
+        state.paused = !state.paused;
+        mouse.down = false;
+    }
     if (e.code === "KeyM") {
         state.muted = !state.muted;
         if (audioCtx) {
@@ -205,6 +213,7 @@ function resetGame() {
     state.streak = 0;
     state.comboTimer = 0;
     state.pulseTimer = 0;
+    state.paused = false;
     mouse.down = false;
 }
 function fireWeapon() {
@@ -266,11 +275,8 @@ function spawnEnemy() {
     });
 }
 function update(dt) {
-    if (!state.started) return;
-    if (state.gameOver) {
-        if (keys["KeyR"]) resetGame();
-        return;
-    }
+    if (!state.started || state.gameOver || state.paused) return;
+
     state.bounceTimer = Math.max(0, state.bounceTimer - dt);
     state.invulnTimer = Math.max(0, state.invulnTimer - dt);
 
@@ -286,7 +292,6 @@ function update(dt) {
             state.pulseTimer = Math.max(0.22, 0.68 - (state.overclock - 6.0) * 0.09);
         }
     }
-
     if (state.overclock >= 10.5 && mouse.down) {
         state.coreHeat += dt * 22;
         if (state.coreHeat >= 100) {
@@ -632,8 +637,11 @@ function render() {
         ctx.stroke();
     }
 
-    // Player ship with outer ring
+    // Player ship with outer ring (blinks during invulnerability frames)
     ctx.save();
+    if (state.invulnTimer > 0 && Math.floor(performance.now() / 75) % 2 === 0) {
+        ctx.globalAlpha = 0.4;
+    }
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
     ctx.fillStyle = "#ffffff";
@@ -698,8 +706,7 @@ function render() {
     ctx.fillText(`MULTIPLIER: ${mult}x`, canvas.width - 20, 52);
     ctx.fillStyle = "#94a3b8";
     ctx.font = "bold 13px monospace";
-    ctx.fillText(`BEST: ${state.bestScore}  |  [M] SOUND: ${state.muted ? "OFF" : "ON"}`, canvas.width - 20, 72);
-
+    ctx.fillText(`BEST: ${state.bestScore}  |  [P] PAUSE  |  [M] SOUND: ${state.muted ? "OFF" : "ON"}`, canvas.width - 20, 72);
     if (state.streak >= 2) {
         ctx.fillStyle = "#38bdf8";
         ctx.font = "bold 15px monospace";
@@ -728,6 +735,19 @@ function render() {
             ctx.font = "bold 22px monospace";
             ctx.fillText("[ CLICK TO IGNITE CORE ]", canvas.width / 2, canvas.height / 2 + 60);
         }
+        ctx.textAlign = "left";
+    }
+
+    if (state.paused && !state.gameOver) {
+        ctx.fillStyle = "rgba(9, 11, 16, 0.72)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 36px monospace";
+        ctx.fillText("REACTOR PAUSED", canvas.width / 2, canvas.height / 2 - 10);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "16px monospace";
+        ctx.fillText("Press [P] to Resume", canvas.width / 2, canvas.height / 2 + 24);
         ctx.textAlign = "left";
     }
 
